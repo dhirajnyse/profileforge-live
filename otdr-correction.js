@@ -31,7 +31,7 @@ function findCalibration(items,serial){
         if(!dl||Math.abs(row.pos[label.index]-dateRow.pos[dl.index])>12)continue;
         for(const d of dateRow.text.matchAll(/\b(\d{2})\s*-\s*(\d{2})\s*-\s*(\d{4})\s*\(\s*UTC\s*\)/gi)){
           if(d.index<dl.index+dl[0].length||Math.abs(dateRow.pos[d.index]-x)>14)continue;
-          candidates.push(d[1]+"-"+d[2]+"-"+d[3]+" (UTC)");
+          candidates.push({oldDate:d[1]+"-"+d[2]+"-"+d[3]+" (UTC)",x:dateRow.pos[d.index],y:dateRow.y});
         }
       }
       if(candidates.length===1)matches.push(candidates[0]);
@@ -97,7 +97,8 @@ function formatDate(value){
           }
         }
         const result=findCalibration(content.items,id);
-        for(const oldDate of result.matches)hits.push({pageNo,oldDate});
+        const signature=content.items.find(item=>/^Signature\s*:/i.test(item.str||""));
+        for(const match of result.matches)hits.push({...match,pageNo,signature:signature?.transform?.[5]});
         for(const warning of result.warnings)warnings.push("Page "+pageNo+": "+warning);
         page.cleanup();
       }
@@ -144,63 +145,81 @@ function formatDate(value){
     status.textContent="Correction record opened in a new tab. Use Print / Save as PDF.";
   });
 
-  // Export a derivative report, preserving original page content, not replacing
-  // the recorded calibration field or making a new signed test report.
-  function wrapAuditLine(text,font,size,maxWidth){
-    const clean=String(text).replace(/\s+/g," ").trim();
-    const lines=[];
-    let line="";
-    for(const word of clean.split(" ")){
-      let next=line?line+" "+word:word;
-      if(font.widthOfTextAtSize(next,size)<=maxWidth){line=next;continue;}
-      if(line){lines.push(line);line="";}
-      for(const char of word){
-        if(line&&font.widthOfTextAtSize(line+char,size)>maxWidth){lines.push(line);line="";}
-        line+=char;
+  function readGlyphMap(font,lib){
+    const {PDFName,PDFRawStream,decodePDFRawStream}=lib;
+    const cmap=font?.lookup(PDFName.of("ToUnicode"));
+    if(!(cmap instanceof PDFRawStream)||font.get(PDFName.of("Encoding"))!==PDFName.of("Identity-H"))return null;
+    const source=new TextDecoder().decode(decodePDFRawStream(cmap).decode());
+    const glyphs=new Map();
+    for(const [,block] of source.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)){
+      for(const [,code,value] of block.matchAll(/<([\da-f]{4})>\s*<([\da-f]{4})>/gi)){
+        glyphs.set(parseInt(code,16),String.fromCharCode(parseInt(value,16)));
       }
     }
-    if(line)lines.push(line);
-    return lines;
+    for(const [,block] of source.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)){
+      for(const [,start,end,value] of block.matchAll(/<([\da-f]{4})>\s*<([\da-f]{4})>\s*<([\da-f]{4})>/gi)){
+        const first=parseInt(start,16),last=parseInt(end,16),base=parseInt(value,16);
+        for(let code=first;code<=last;code++)glyphs.set(code,String.fromCharCode(base+code-first));
+      }
+    }
+    return glyphs;
   }
 
-  async function buildAnnotatedReport(sourceBytes,record,proposed,details,lib){
-    const {PDFDocument,StandardFonts,rgb}=lib;
-    const sourceDoc=await PDFDocument.load(sourceBytes);
-    const result=await PDFDocument.create();
-    result.setTitle("OTDR report - proposed calibration correction");
-    result.setSubject("Derived QA review copy. Original recorded calibration date retained.");
-    result.setCreator("ProfileForge");
-    const regular=await result.embedFont(StandardFonts.Helvetica);
-    const bold=await result.embedFont(StandardFonts.HelveticaBold);
-    const pages=sourceDoc.getPages();
-    if(pages.length>100||record.hits.some(h=>h.pageNo<1||h.pageNo>pages.length))throw Error("Unexpected report page count.");
-    for(let index=0;index<pages.length;index++){
-      const src=pages[index], media=src.getMediaBox(), crop=src.getCropBox();
-      if(src.getRotation().angle%360!==0||Math.abs(media.x-crop.x)>.01||Math.abs(media.y-crop.y)>.01||Math.abs(media.width-crop.width)>.01||Math.abs(media.height-crop.height)>.01){
-        throw Error("Rotated or cropped pages require manual QA review. Use the separate correction record instead.");
-      }
-      if(media.width<250||media.width>2500||media.height<250||media.height>2500)throw Error("Unsupported page size.");
-      const hits=record.hits.filter(h=>h.pageNo===index+1);
-      const heading="PROPOSED CALIBRATION AMENDMENT - QA APPROVAL REQUIRED";
-      const values=hits.length?hits.map(h=>"Calibration date corrected (proposed): "+h.oldDate+" -> "+proposed+" | Serial: "+record.id):["No calibration change proposed on this source page."];
-      const raw=[...values,"Certificate reference: "+details.reference,"Prepared by: "+details.reviewer+" | Generated (UTC): "+details.created,"Reason: "+details.reason,
-        ...record.coverageNotes,"Source SHA-256: "+record.hash,
-        "Original recorded date and signature image retained as source evidence only; re-approval and re-signing required."];
-      const maxWidth=media.width-24;
-      const lines=[...wrapAuditLine(heading,bold,10,maxWidth).map(t=>({t,font:bold,size:10})),...raw.flatMap(t=>wrapAuditLine(t,regular,9,maxWidth).map(t=>({t,font:regular,size:9})))];
-      const band=20+lines.length*13;
-      if(band>media.height*.6)throw Error("Correction note is too long for this report. Use the separate correction record.");
-      const embedded=await result.embedPage(src,{left:media.x,bottom:media.y,right:media.x+media.width,top:media.y+media.height});
-      const page=result.addPage([media.width,media.height+band]);
-      page.drawPage(embedded,{x:0,y:band,width:media.width,height:media.height});
-      page.drawLine({start:{x:12,y:band-5},end:{x:media.width-12,y:band-5},thickness:.8,color:rgb(.36,.52,.62)});
-      let y=band-17;
-      for(const {t,font,size} of lines){
-        page.drawText(t,{x:12,y,size,font,color:rgb(.09,.15,.22)});
-        y-=13;
-      }
+  async function buildCorrectedReport(sourceBytes,record,corrected,lib){
+    const {PDFDocument,PDFName,PDFArray,PDFRawStream,StandardFonts,decodePDFRawStream}=lib;
+    const doc=await PDFDocument.load(sourceBytes,{updateMetadata:false});
+    const pages=doc.getPages();
+    const note="Calibration date corrected", noteSize=6;
+    const noteFont=await doc.embedFont(StandardFonts.Helvetica);
+    for(const pageNo of new Set(record.hits.map(hit=>hit.pageNo))){
+      const hits=record.hits.filter(hit=>hit.pageNo===pageNo&&hit.oldDate!==corrected);
+      if(!hits.length)continue;
+      const page=pages[pageNo-1],crop=page.getCropBox();
+      if(page.getRotation().angle%360!==0)throw Error("Rotated report pages require manual correction.");
+      const contents=page.node.Contents();
+      const streams=contents instanceof PDFArray?contents.asArray().map(ref=>doc.context.lookup(ref)):[contents];
+      const fonts=page.node.Resources()?.lookup(PDFName.of("Font"));
+      const maps=new Map();
+      const counts=new Map(hits.map(hit=>[hit,0]));
+      let activeFont;
+      const updated=streams.map(stream=>{
+        if(!(stream instanceof PDFRawStream))throw Error("Unsupported PDF page content.");
+        // Latin-1 round trip keeps every byte outside the edited text operator intact.
+        const source=Array.from(decodePDFRawStream(stream).decode(),byte=>String.fromCharCode(byte)).join("");
+        const operators=/\/([^\s/]+)\s+[\d.]+\s+Tf\b|1\s+0\s+0\s+1\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\s*(\[(?:\s*<[\da-f]+>\s*|\s*-?[\d.]+\s*)+\]\s*TJ|<[\da-f]+>\s*Tj)\b/gi;
+        const replacement=source.replace(operators,(operator,fontName,x,y,operand)=>{
+          if(fontName){activeFont=fontName;return operator;}
+          const hit=hits.find(item=>Math.abs(item.x-Number(x))<0.5&&Math.abs(item.y-Number(y))<0.5);
+          if(!hit||!activeFont)return operator;
+          if(!maps.has(activeFont))maps.set(activeFont,readGlyphMap(fonts?.lookup(PDFName.of(activeFont)),lib));
+          const glyphs=maps.get(activeFont);
+          if(!glyphs)return operator;
+          const codes=Array.from(operand.matchAll(/<([\da-f]+)>/gi)).flatMap(([,hex])=>hex.match(/.{4}/g)||[]);
+          if(codes.map(code=>glyphs.get(parseInt(code,16))||"\0").join("").replace(/\s+/g,"").toUpperCase()!==hit.oldDate.replace(/\s+/g,"").toUpperCase())return operator;
+          const encoded=new Map(Array.from(glyphs,([code,char])=>[char,code.toString(16).padStart(4,"0")]));
+          let index=0;
+          const changed=operand.replace(/<([\da-f]+)>/gi,(_,hex)=>"<"+hex.match(/.{4}/g).map(code=>{
+            const previous=glyphs.get(parseInt(code,16));
+            if(/\s/.test(previous))return code;
+            const digitIndex=index++;
+            const next=corrected[digitIndex];
+            if(digitIndex>=10||previous===next)return code;
+            if(!encoded.has(next))throw Error("The report font lacks a digit needed for the corrected date.");
+            return encoded.get(next);
+          }).join("")+">");
+          counts.set(hit,counts.get(hit)+1);
+          return operator.slice(0,-operand.length)+changed;
+        });
+        return replacement===source?doc.context.getObjectRef(stream):doc.context.register(doc.context.flateStream(Uint8Array.from(replacement,char=>char.charCodeAt(0))));
+      });
+      if(hits.some(hit=>counts.get(hit)!==1))throw Error("The exact calibration-date text could not be replaced on page "+pageNo+". Use the separate correction record.");
+      const signature=hits[0].signature;
+      const y=signature+12;
+      if(!Number.isFinite(signature)||y+noteSize>crop.y+crop.height)throw Error("The signature area could not be identified on page "+pageNo+".");
+      page.node.set(PDFName.of("Contents"),doc.context.obj(updated));
+      page.drawText(note,{x:crop.x+(crop.width-noteFont.widthOfTextAtSize(note,noteSize))/2,y,size:noteSize,font:noteFont});
     }
-    return result.save();
+    return doc.save({updateFieldAppearances:false});
   }
 
   download.addEventListener("click",async()=>{
@@ -209,22 +228,21 @@ function formatDate(value){
     if(verified.hits.every(h=>h.oldDate===proposed)){status.textContent="The proposed date is already recorded. No correction is needed.";return;}
     if(!window.PDFLib){status.textContent="PDF export library unavailable. Reload the page or use the separate correction record.";return;}
     const record=verified;
-    const details={reference:reference.value.trim(),reason:reason.value.trim(),reviewer:reviewer.value.trim(),created:new Date().toISOString()};
     busy=true;validate();scan.disabled=true;file.disabled=true;serial.disabled=true;
-    status.textContent="Preparing the annotated report locally...";
+    status.textContent="Correcting the report locally...";
     try{
       const bytes=await record.source.arrayBuffer();
       const digest=await crypto.subtle.digest("SHA-256",bytes);
       const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
       if(hash!==record.hash)throw Error("The source file changed. Scan again.");
-      const pdf=await buildAnnotatedReport(bytes,record,proposed,details,window.PDFLib);
+      const pdf=await buildCorrectedReport(bytes,record,proposed,window.PDFLib);
       const url=URL.createObjectURL(new Blob([pdf],{type:"application/pdf"}));
       const link=document.createElement("a");
-      link.href=url;link.download=record.sourceName.replace(/\.pdf$/i,"")+"-QA-review.pdf";
+      link.href=url;link.download=record.sourceName.replace(/\.pdf$/i,"")+"-calibration-corrected.pdf";
       document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-      status.textContent="Annotated QA review PDF prepared. The original recorded calibration field is unchanged.";
-    }catch(e){status.textContent="Unable to export annotated PDF: "+(e.message||"Unknown error");}
+      status.textContent="Corrected report PDF prepared.";
+    }catch(e){status.textContent="Unable to export corrected PDF: "+(e.message||"Unknown error");}
     finally{busy=false;scan.disabled=false;file.disabled=false;serial.disabled=false;validate();}
   });
 

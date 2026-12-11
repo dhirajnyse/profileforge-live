@@ -1,4 +1,5 @@
 "use strict";
+(function(){
 function findCalibration(items,serial){
   const rows=[];
   for(const item of items){
@@ -47,7 +48,6 @@ function formatDate(value){
  return m[3]+"-"+m[2]+"-"+m[1]+" (UTC)";
 }
 
-(function(){
   const dialog=document.getElementById("otdrCorrectionDialog");
   const trigger=document.getElementById("openOtdrCorrection");
   if(!dialog||!trigger)return;
@@ -57,7 +57,7 @@ function formatDate(value){
   const status=get("otdrStatus"), output=get("otdrOutput"), scan=get("otdrScan"), print=get("otdrPrint");
   let verified=null, busy=false;
   function reset(){
-    verified=null;output.textContent="";print.disabled=true;
+    verified=null;output.textContent="";print.disabled=true;get("otdrConfirm").checked=false;
     status.textContent="Select the original PDF and enter the instrument serial number.";
   }
   function validate(){
@@ -66,7 +66,7 @@ function formatDate(value){
   trigger.addEventListener("click",()=>{if(!dialog.open)dialog.showModal()});
   get("closeOtdrCorrection").addEventListener("click",()=>dialog.close());
   file.addEventListener("change",reset);serial.addEventListener("input",reset);
-  form.addEventListener("input",validate);form.addEventListener("submit",e=>e.preventDefault());
+  form.addEventListener("input",e=>{if(e.target!==get("otdrConfirm"))get("otdrConfirm").checked=false;validate()});form.addEventListener("submit",e=>e.preventDefault());
   scan.addEventListener("click",async()=>{
     if(busy)return;
     reset();

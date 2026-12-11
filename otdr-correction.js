@@ -53,15 +53,14 @@ function formatDate(value){
   if(!dialog||!trigger)return;
   const get=id=>document.getElementById(id);
   const form=get("otdrCorrectionForm"), file=get("otdrFile"), serial=get("otdrSerial"), date=get("otdrDate");
-  const reference=get("otdrReference"), reason=get("otdrReason"), reviewer=get("otdrReviewer");
   const status=get("otdrStatus"), output=get("otdrOutput"), scan=get("otdrScan"), print=get("otdrPrint"), download=get("otdrDownloadReport");
   let verified=null, busy=false;
   function reset(){
-    verified=null;output.textContent="";print.disabled=true;download.disabled=true;get("otdrConfirm").checked=false;
+    verified=null;output.textContent="";print.disabled=true;download.disabled=true;
     status.textContent="Select the original PDF and enter the instrument serial number.";
   }
   function validate(){
-    print.disabled=busy||!verified||!formatDate(date.value)||!reference.value.trim()||!reason.value.trim()||!reviewer.value.trim()||!get("otdrConfirm").checked;
+    print.disabled=busy||!verified||!formatDate(date.value);
     download.disabled=print.disabled;
   }
   trigger.addEventListener("click",()=>{if(!dialog.open)dialog.showModal()});
@@ -78,7 +77,7 @@ function formatDate(value){
     pressedBackdrop=false;
   });
   file.addEventListener("change",reset);serial.addEventListener("input",reset);
-  form.addEventListener("input",e=>{if(e.target!==get("otdrConfirm"))get("otdrConfirm").checked=false;validate()});form.addEventListener("submit",e=>e.preventDefault());
+  form.addEventListener("input",validate);form.addEventListener("submit",e=>e.preventDefault());
   scan.addEventListener("click",async()=>{
     if(busy)return;
     reset();
@@ -141,9 +140,6 @@ function formatDate(value){
     field("Serial number",verified.id);
     field("Original PDF SHA-256",verified.hash);
     if(verified.coverageNotes.length)field("Report coverage warning",verified.coverageNotes.join("\n"));
-    field("Supporting calibration certificate / reference",reference.value.trim());
-    field("Reason for correction",reason.value.trim());
-    field("Prepared by (user-entered, not authenticated)",reviewer.value.trim());
     field("Record generated (UTC)",new Date().toISOString());
     add("h2","Calibration date amendment");
     const table=d.createElement("table");d.body.append(table);

@@ -20,10 +20,8 @@
       #otdrCorrectionDialog .otdr-top,#otdrCorrectionDialog .otdr-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
       #otdrCorrectionDialog .otdr-top{justify-content:space-between}
       #otdrCorrectionDialog form{display:grid;gap:12px}
-      #otdrCorrectionDialog label:not(.otdr-check){display:grid;gap:5px;font-weight:600}
+      #otdrCorrectionDialog label{display:grid;gap:5px;font-weight:600}
       #otdrCorrectionDialog input:not([type=checkbox]),#otdrCorrectionDialog textarea{box-sizing:border-box;width:100%;font:inherit;color:#172735;background:#fff;border:1px solid #a9c3d2;border-radius:7px;padding:9px}
-      #otdrCorrectionDialog .otdr-check{display:flex;align-items:flex-start;gap:8px;font-size:13px}
-      #otdrCorrectionDialog .otdr-check input{flex:none;width:auto}
       #otdrCorrectionDialog pre{font:13px/1.6 Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;background:#eef5f8;padding:12px;border-radius:8px;margin:0}
       #otdrCorrectionDialog pre:empty{display:none}
       #otdrCorrectionDialog p{font-size:13px;line-height:1.5;margin:6px 0}
@@ -1275,7 +1273,7 @@
         <h2 id="otdrCorrectionTitle">OTDR Calibration Correction</h2>
         <button type="button" class="secondary" id="closeOtdrCorrection" aria-label="Close OTDR correction">Close</button>
       </div>
-      <p>Identify a calibration-date record in a searchable fibre optic OTDR report by its exact serial number. Prepare a documented correction using the supporting calibration certificate. Download a PDF with the date corrected in the existing calibration-date cell and a small correction note near the signature.</p>
+      <p>Identify a calibration-date record in a searchable fibre optic OTDR report by its exact serial number. Download a PDF with the date corrected in the existing calibration-date cell and a small correction note near the signature.</p>
       <form id="otdrCorrectionForm">
         <label>Original OTDR PDF<input id="otdrFile" type="file" accept=".pdf,application/pdf" required /></label>
         <label>Serial number<input id="otdrSerial" type="text" placeholder="1763968" maxlength="40" required /></label>
@@ -1284,16 +1282,12 @@
         <pre id="otdrOutput" aria-label="Matched report fields"></pre>
         <label>Proposed corrected calibration date<input id="otdrDate" type="date" required /></label>
         <p>Output format: DD-MM-YYYY (UTC)</p>
-        <label>Supporting calibration certificate / reference<input id="otdrReference" maxlength="200" required /></label>
-        <label>Reason for correction<textarea id="otdrReason" rows="3" maxlength="500" required></textarea></label>
-        <label>Prepared by<input id="otdrReviewer" maxlength="120" required /></label>
-        <label class="otdr-check"><input type="checkbox" id="otdrConfirm" /> I have checked the original report and supporting certificate for this exact instrument. This proposed correction requires QA approval.</label>
         <div class="otdr-actions"><button type="button" id="otdrDownloadReport" disabled>Download corrected report PDF</button><button type="button" class="secondary" id="otdrPrint" disabled>Separate correction record</button></div>
       </form>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="./app.js?v=20260530-horizontal-print-fit"></script>
-    <script src="./otdr-correction.js?v=4"></script>
+    <script src="./otdr-correction.js?v=5"></script>
   </body>
 </html>

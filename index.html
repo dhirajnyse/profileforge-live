@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="./profileforge.css?v=20260517-viral-sticky-menu" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   
     <style>
       #otdrCorrectionDialog{box-sizing:border-box;width:min(720px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid #a9c3d2;border-radius:16px;padding:24px;color:#172735;background:#fff;box-shadow:0 20px 70px #0004}
@@ -1271,7 +1272,7 @@
         <h2 id="otdrCorrectionTitle">OTDR Calibration Correction</h2>
         <button type="button" class="secondary" id="closeOtdrCorrection" aria-label="Close OTDR correction">Close</button>
       </div>
-      <p>Identify a calibration-date record in a searchable fibre optic OTDR report by its exact serial number. Prepare a documented correction using the supporting calibration certificate. The source PDF is preserved unchanged.</p>
+      <p>Identify a calibration-date record in a searchable fibre optic OTDR report by its exact serial number. Prepare a documented correction using the supporting calibration certificate. Download a single annotated PDF with the original report pages and a legible proposed correction band below the signature area. The original recorded date and source PDF remain unchanged.</p>
       <form id="otdrCorrectionForm">
         <label>Original OTDR PDF<input id="otdrFile" type="file" accept=".pdf,application/pdf" required /></label>
         <label>Serial number<input id="otdrSerial" type="text" placeholder="1763968" maxlength="40" required /></label>
@@ -1284,12 +1285,12 @@
         <label>Reason for correction<textarea id="otdrReason" rows="3" maxlength="500" required></textarea></label>
         <label>Prepared by<input id="otdrReviewer" maxlength="120" required /></label>
         <label class="otdr-check"><input type="checkbox" id="otdrConfirm" /> I have checked the original report and supporting certificate for this exact instrument. This proposed correction requires QA approval.</label>
-        <div class="otdr-actions"><button type="button" id="otdrPrint" disabled>Prepare correction PDF</button></div>
+        <div class="otdr-actions"><button type="button" id="otdrDownloadReport" disabled>Download annotated report PDF</button><button type="button" class="secondary" id="otdrPrint" disabled>Separate correction record</button></div>
       </form>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="./app.js?v=20260530-horizontal-print-fit"></script>
-    <script src="./otdr-correction.js?v=1"></script>
+    <script src="./otdr-correction.js?v=2"></script>
   </body>
 </html>

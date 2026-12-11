@@ -84,11 +84,17 @@ function formatDate(value){
       const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
       pdf=await pdfjsLib.getDocument({data:bytes,isEvalSupported:false}).promise;
       if(pdf.numPages>100)throw Error("Reports above 100 pages are not supported.");
-      const hits=[],warnings=[];let textPages=0;
+      const hits=[],warnings=[],coverageNotes=[];let textPages=0;
       for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
         const page=await pdf.getPage(pageNo);
         const content=await page.getTextContent();
         if(content.items.some(i=>i.str?.trim()))textPages++;
+        const pageText=content.items.map(i=>i.str||"").join(" ");
+        for(const marker of pageText.matchAll(/\bPage\s+(\d+)\s+of\s+(\d+)\b/gi)){
+          if(Number(marker[2])>pdf.numPages){
+            coverageNotes.push("PDF page "+pageNo+" is labelled Page "+marker[1]+" of "+marker[2]+", but the uploaded file contains "+pdf.numPages+" page(s). Check the complete original report.");
+          }
+        }
         const result=findCalibration(content.items,id);
         for(const oldDate of result.matches)hits.push({pageNo,oldDate});
         for(const warning of result.warnings)warnings.push("Page "+pageNo+": "+warning);
@@ -98,8 +104,8 @@ function formatDate(value){
         status.textContent=warnings.length?warnings.join(" "):textPages!==pdf.numPages?"One or more pages have no searchable text. Scanned reports require manual review.":"No unambiguous serial/calibration pair was found in this layout.";
         return;
       }
-      verified={sourceName:source.name,id,hash,hits};
-      status.textContent="Matched "+hits.length+" calibration record(s). Verify the source pages and certificate before recording a correction.";
+      verified={sourceName:source.name,id,hash,hits,coverageNotes};
+      status.textContent="Matched "+hits.length+" calibration record(s). Verify the source pages and certificate before recording a correction."+(coverageNotes.length?" "+coverageNotes.join(" "):"");
       output.textContent=hits.map(h=>"Page "+h.pageNo+" | Serial number "+id+" | Calibration date "+h.oldDate).join("\n");
     }catch(e){status.textContent="Unable to inspect PDF: "+(e.message||"Unknown error")}
     finally{try{if(pdf)await pdf.destroy()}catch{}busy=false;scan.disabled=false;file.disabled=false;serial.disabled=false;validate()}
@@ -121,6 +127,7 @@ function formatDate(value){
     field("Original report",verified.sourceName);
     field("Serial number",verified.id);
     field("Original PDF SHA-256",verified.hash);
+    if(verified.coverageNotes.length)field("Report coverage warning",verified.coverageNotes.join("\n"));
     field("Supporting calibration certificate / reference",reference.value.trim());
     field("Reason for correction",reason.value.trim());
     field("Prepared by (user-entered, not authenticated)",reviewer.value.trim());

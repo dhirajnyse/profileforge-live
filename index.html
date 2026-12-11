@@ -11,6 +11,9 @@
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   
     <style>
+      #openOtdrCorrection{background:#ffd54a;color:#211600;border-color:#a46a00;font-weight:700}
+      #openOtdrCorrection:hover{background:#ffe47f}
+      #openOtdrCorrection:focus-visible{outline:2px solid #a46a00;outline-offset:3px}
       #otdrCorrectionDialog{box-sizing:border-box;width:min(720px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid #a9c3d2;border-radius:16px;padding:24px;color:#172735;background:#fff;box-shadow:0 20px 70px #0004}
       #otdrCorrectionDialog::backdrop{background:#152638aa}
       #otdrCorrectionDialog h2{margin:0 0 8px;font-size:22px}
@@ -1291,6 +1294,6 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="./app.js?v=20260530-horizontal-print-fit"></script>
-    <script src="./otdr-correction.js?v=3"></script>
+    <script src="./otdr-correction.js?v=4"></script>
   </body>
 </html>

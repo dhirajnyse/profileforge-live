@@ -66,6 +66,17 @@ function formatDate(value){
   }
   trigger.addEventListener("click",()=>{if(!dialog.open)dialog.showModal()});
   get("closeOtdrCorrection").addEventListener("click",()=>dialog.close());
+  function isBackdrop(event){
+    if(event.target!==dialog)return false;
+    const {left,right,top,bottom}=dialog.getBoundingClientRect();
+    return event.clientX<left||event.clientX>=right||event.clientY<top||event.clientY>=bottom;
+  }
+  let pressedBackdrop=false;
+  dialog.addEventListener("pointerdown",event=>{pressedBackdrop=isBackdrop(event)});
+  dialog.addEventListener("click",event=>{
+    if(pressedBackdrop&&isBackdrop(event))dialog.close();
+    pressedBackdrop=false;
+  });
   file.addEventListener("change",reset);serial.addEventListener("input",reset);
   form.addEventListener("input",e=>{if(e.target!==get("otdrConfirm"))get("otdrConfirm").checked=false;validate()});form.addEventListener("submit",e=>e.preventDefault());
   scan.addEventListener("click",async()=>{
